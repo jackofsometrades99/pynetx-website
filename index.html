@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pyNetX — Architecture, visually</title>
+  <meta name="description" content="Interactive 3D architectural documentation for pyNetX: a truly asynchronous NETCONF client for Python built on C++, libssh2 and Linux epoll." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2359e3ff' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2359e3ff'/%3E%3Ccircle cx='27' cy='9' r='3' fill='%23ffb454'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+
+  <nav class="nav">
+    <div class="logo">py<span>NetX</span></div>
+    <div class="links">
+      <a href="#overview">Overview</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#rpc">RPC Pipeline</a>
+      <a href="#notifications">Notifications</a>
+      <a href="#threads">Threads &amp; FDs</a>
+      <a href="#api">API</a>
+      <a href="#timeline">Versions</a>
+      <a href="#code">Code</a>
+    </div>
+    <a class="gh" href="https://github.com/jackofsometrades99/pyNetX" target="_blank" rel="noopener">GitHub ↗</a>
+  </nav>
+
+  <!-- ================= HERO ================= -->
+  <header class="hero" id="top">
+    <canvas id="hero-canvas"></canvas>
+    <div class="hero-overlay">
+      <div class="hero-kicker">NETCONF · ASYNCIO · C++ · EPOLL</div>
+      <h1>pyNetX</h1>
+      <p class="tagline">
+        A <strong>truly asynchronous</strong> NETCONF client for Python.
+        Non-blocking SSH sessions in C++, a shared worker thread pool, an
+        epoll-driven notification reactor — bridged natively into
+        <strong>asyncio</strong> with pybind11.
+      </p>
+      <div class="hero-badges">
+        <span class="badge">stable <b>v2.0.4</b></span>
+        <span class="badge">Python <b>3.11 – 3.14</b></span>
+        <span class="badge"><b>pip install pyNetX</b></span>
+      </div>
+      <div class="hero-stats">
+        <div class="stat"><div class="num"><em>~85%</em></div><div class="lbl">fewer CPU wake-ups @ 500 FDs</div></div>
+        <div class="stat"><div class="num"><em>+40%</em></div><div class="lbl">throughput · mixed traffic</div></div>
+        <div class="stat"><div class="num"><em>2</em> SSH</div><div class="lbl">sessions per client (RPC + notif)</div></div>
+        <div class="stat"><div class="num"><em>0</em></div><div class="lbl">threads spawned per async call</div></div>
+      </div>
+    </div>
+    <div class="scroll-hint">scroll to explore ▾</div>
+  </header>
+
+  <main>
+
+    <!-- ================= OVERVIEW ================= -->
+    <section id="overview">
+      <div class="reveal">
+        <div class="section-kicker">01 · What it is</div>
+        <h2>A C++ engine wearing a Python API</h2>
+        <p class="lede">
+          pyNetX exposes a single class — <code>NetconfClient</code> — but underneath it runs a
+          compact C++ runtime: libssh2 sessions in non-blocking mode, a global least-loaded
+          thread pool, a shared <code>asyncio</code> future dispatcher, and an epoll reactor pool
+          for notification streams. Python never blocks; the engine does the waiting.
+        </p>
+      </div>
+      <div class="card-grid">
+        <div class="card reveal">
+          <span class="icon">⚡</span>
+          <h3>Sync &amp; async, same surface</h3>
+          <p>Every operation ships in two flavors — <code>get_config_sync()</code> blocks the
+          caller; <code>get_config_async()</code> returns an awaitable <code>asyncio.Future</code>
+          completed off-thread. Same exceptions, same semantics.</p>
+        </div>
+        <div class="card reveal">
+          <span class="icon">🧵</span>
+          <h3>Shared worker pool</h3>
+          <p>All clients share one C++ <code>ThreadPool</code> (default 4 workers,
+          <code>set_threadpool_size(n)</code>). Each enqueue picks the worker with the smallest
+          in-flight count — load balancing by queue depth, not round-robin.</p>
+        </div>
+        <div class="card reveal">
+          <span class="icon">📡</span>
+          <h3>Epoll notifications</h3>
+          <p>Notification sockets are watched by dedicated reactor threads using Linux
+          <code>epoll</code>. Hundreds of idle devices cost almost nothing; one thread scales
+          to hundreds of FDs.</p>
+        </div>
+        <div class="card reveal">
+          <span class="icon">🛡️</span>
+          <h3>Crash-hardened</h3>
+          <p>Reactor callbacks, pool workers and the dispatcher are exception-guarded.
+          Dead FDs are unregistered, subscriptions marked inactive, and the Python process
+          keeps running. Clients are held by <code>weak_ptr</code> — no stale pointers.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ARCHITECTURE ================= -->
+    <section id="architecture">
+      <div class="reveal">
+        <div class="section-kicker violet">02 · Architecture</div>
+        <h2>The layer cake, exploded</h2>
+        <p class="lede">
+          A call travels down the left edge — Python coroutine → pybind11 binding → C++ engine →
+          libssh2 framing → kernel socket — and the device's XML answer climbs back up the right.
+          The GIL is only held at the very top; everything below runs free of it.
+        </p>
+      </div>
+      <div class="scene-panel reveal">
+        <canvas id="stack-canvas"></canvas>
+        <span class="corner-tag">interactive · move your cursor</span>
+        <div class="legend">
+          <span><i class="dot-cyan"></i>RPC calls ↓</span>
+          <span><i class="dot-amber"></i>replies &amp; notifications ↑</span>
+        </div>
+      </div>
+      <div class="split">
+        <div class="card reveal">
+          <h3>Why two SSH sessions per client?</h3>
+          <p>RPCs are strictly request → reply → next request on one channel. A long-lived
+          notification stream would starve that channel, so each subscribed client opens a
+          <em>second</em> SSH session whose only job is carrying
+          <code>&lt;notification&gt;</code> messages — and whose socket FD is handed to the
+          epoll reactor.</p>
+        </div>
+        <div class="card reveal">
+          <h3>Non-blocking all the way down</h3>
+          <p>Async paths use libssh2 in non-blocking mode. When a read returns
+          <code>EAGAIN</code>, the worker parks on <code>poll()</code> until the socket is
+          readable (v2.0.4) — no busy-spinning, no burned CPU while a device thinks.
+          Messages are framed and read until the NETCONF <code>]]&gt;]]&gt;</code>
+          end-of-message marker.</p>
+        </div>
+        <div class="card reveal">
+          <h3>RAII everywhere</h3>
+          <p>Sockets, epoll descriptors, libssh2 sessions and channels are wrapped in RAII
+          types (<code>SocketRAII</code>, <code>EpollRAII</code>, custom
+          <code>unique_ptr</code> deleters). Cleanup happens deterministically even on
+          exception paths — the fix that ended the v1.0.9 crash era.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RPC PIPELINE ================= -->
+    <section id="rpc">
+      <div class="reveal">
+        <div class="section-kicker">03 · Life of an await</div>
+        <h2>From <code>await</code> to <code>&lt;rpc-reply&gt;</code></h2>
+        <p class="lede">
+          Watch a single <code>await client.get_async()</code> make the round trip. The glowing
+          payload below is your request: green ring = your event loop, columns = the shared
+          thread pool, the far node = the device, the magenta octahedron = the shared
+          <code>AsyncFutureDispatcher</code> that completes your Future. The step cards light up
+          in sync with the animation.
+        </p>
+      </div>
+      <div class="scene-panel reveal">
+        <canvas id="async-canvas"></canvas>
+        <span class="corner-tag">live · steps sync below</span>
+        <div class="legend">
+          <span><i class="dot-cyan"></i>request</span>
+          <span><i class="dot-amber"></i>device reply</span>
+          <span><i class="dot-magenta"></i>std::future ready</span>
+          <span><i class="dot-mint"></i>Future resolved</span>
+        </div>
+      </div>
+      <ol class="pipeline-steps reveal">
+        <li class="pipeline-step" data-stage="0"><b>Submit.</b> The pybind11 binding wraps your call,
+          enqueues a task on the <b>least-loaded</b> ThreadPool worker, creates an
+          <code>asyncio.Future</code> on your running loop, and registers a poller with the
+          shared dispatcher. Your coroutine suspends.</li>
+        <li class="pipeline-step" data-stage="1"><b>Serialize.</b> A worker thread picks the task up and
+          takes <code>session_mutex_</code> — one RPC at a time per client channel, so
+          request/reply ordering can never interleave.</li>
+        <li class="pipeline-step" data-stage="2"><b>Transmit.</b> The XML RPC (with
+          <code>message-id</code>) is written through libssh2 over the non-blocking TCP socket
+          to the device's NETCONF subsystem.</li>
+        <li class="pipeline-step" data-stage="3"><b>Receive.</b> The worker reads until the
+          <code>]]&gt;]]&gt;</code> end-of-message marker, parking on <code>poll()</code>
+          whenever libssh2 says <code>EAGAIN</code>. An <code>&lt;rpc-error&gt;</code> becomes a
+          typed C++ exception.</li>
+        <li class="pipeline-step" data-stage="4"><b>Complete.</b> The C++ <code>std::future</code>
+          turns ready. The shared dispatcher thread — batch-polling every 50&nbsp;ms — notices,
+          acquires the GIL, and converts the result (or maps the C++ exception to its Python
+          twin).</li>
+        <li class="pipeline-step" data-stage="5"><b>Resume.</b>
+          <code>loop.call_soon_threadsafe(set_result)</code> hands the value to your event loop.
+          If you already cancelled, <code>fut_pending()</code> skips the write — no
+          <code>InvalidStateError</code>. Your <code>await</code> returns.</li>
+      </ol>
+    </section>
+
+    <!-- ================= NOTIFICATIONS ================= -->
+    <section id="notifications">
+      <div class="reveal">
+        <div class="section-kicker amber">04 · Notifications</div>
+        <h2>One epoll, hundreds of devices</h2>
+        <p class="lede">
+          After <code>subscribe_async()</code> gets its <code>&lt;rpc-reply&gt;</code> — and only
+          then — the notification socket is registered with a reactor. From that point a single
+          <code>epoll_wait()</code> loop hears every device. Pushes flow right-to-left below:
+          device → reactor → per-client deque → <code>next_notification()</code>.
+          Red flashes are dying FDs being cleaned up; an over-full queue drops the newest
+          message and logs it.
+        </p>
+      </div>
+      <div class="scene-panel reveal">
+        <canvas id="notify-canvas"></canvas>
+        <span class="corner-tag">live · simulated traffic</span>
+        <div class="legend">
+          <span><i class="dot-cyan"></i>EPOLLIN wakeup</span>
+          <span><i class="dot-amber"></i>queued XML</span>
+          <span><i class="dot-mint"></i>consumed by Python</span>
+          <span><i class="dot-red"></i>EPOLLRDHUP → cleanup</span>
+        </div>
+      </div>
+      <div class="split">
+        <div class="card reveal">
+          <h3>Registration is reply-gated</h3>
+          <p>Registering the FD <em>before</em> the subscription reply caused a classic race:
+          the reactor could swallow the <code>&lt;rpc-reply&gt;</code> meant for
+          <code>subscribe_*()</code>. Since v2.0.3 the FD only joins epoll after
+          <code>&lt;create-subscription&gt;</code> succeeds.</p>
+        </div>
+        <div class="card reveal">
+          <h3>Reactor pool, least-loaded</h3>
+          <p><code>set_notification_reactor_count(n)</code> spins up <code>n</code> reactor
+          threads, each with its own epoll FD. New subscriptions land on the reactor watching
+          the fewest devices, and existing FDs are rebalanced when the count changes. Without
+          the call, one reactor is created lazily on first subscribe.</p>
+        </div>
+        <div class="card reveal">
+          <h3>Bounded or unbounded queues</h3>
+          <p><code>notif_queue_size=-1</code> buffers without limit. A non-negative size bounds
+          the deque: when full, <b>new</b> notifications are dropped (and logged) rather than
+          stalling the reactor. Consumption is a synchronous poll —
+          <code>client.next_notification()</code>, never awaited — which blocks on a condition
+          variable up to <code>read_timeout</code>.</p>
+        </div>
+        <div class="card reveal">
+          <h3>Failure is survivable</h3>
+          <p>On <code>EPOLLERR / EPOLLHUP / EPOLLRDHUP</code> or a read failure, the reactor
+          unregisters the FD, marks the subscription inactive
+          (<code>is_subscription_active()</code> → <code>False</code>) and moves on. Reactors
+          hold <code>weak_ptr</code>s, so a garbage-collected client can never be touched
+          through a stale pointer.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= THREADS & FDS ================= -->
+    <section id="threads">
+      <div class="reveal">
+        <div class="section-kicker magenta">05 · Anatomy</div>
+        <h2>Every thread, FD and lock in the process</h2>
+        <p class="lede">
+          The whole runtime is a fixed, predictable set of threads — nothing is spawned per call,
+          per device, or per notification.
+        </p>
+      </div>
+      <div class="threads-grid">
+        <div class="thread-card reveal" style="--accent: var(--mint)">
+          <span class="pulse"></span><h3>Python main thread</h3><span class="count">× 1</span>
+          <p>Runs your asyncio event loop. Awaits Futures, fires callbacks scheduled by the
+          dispatcher, and polls <code>next_notification()</code>. The only thread that needs the
+          GIL by default.</p>
+        </div>
+        <div class="thread-card reveal" style="--accent: var(--cyan)">
+          <span class="pulse"></span><h3>ThreadPool workers</h3><span class="count">× N (default 4)</span>
+          <p>Execute every NETCONF operation. Per-worker task queues with least-in-flight
+          dispatch; exception-guarded so a bad task can't kill the pool. Resize with
+          <code>set_threadpool_size(n)</code>.</p>
+        </div>
+        <div class="thread-card reveal" style="--accent: var(--magenta)">
+          <span class="pulse"></span><h3>AsyncFutureDispatcher</h3><span class="count">× 1 · shared</span>
+          <p>A leaked-singleton, detached thread that batch-polls registered
+          <code>std::future</code>s every 50 ms and completes asyncio Futures via
+          <code>call_soon_threadsafe</code>. Replaced the old one-watcher-thread-per-call design
+          in v2.0.4.</p>
+        </div>
+        <div class="thread-card reveal" style="--accent: var(--amber)">
+          <span class="pulse"></span><h3>Notification reactors</h3><span class="count">× M (default 1, lazy)</span>
+          <p>Each owns one epoll FD and a 1-second-tick <code>epoll_wait()</code> loop over up to
+          64 events per wake. Reads notification XML and pushes it into the owning client's
+          deque. Scale with <code>set_notification_reactor_count(m)</code>.</p>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card reveal">
+          <h3>File descriptors</h3>
+          <p style="margin-bottom:12px">Per <code>NetconfClient</code>:</p>
+          <div class="chips">
+            <span class="chip"><b>fd</b> RPC socket · SSH session #1</span>
+            <span class="chip"><b>fd</b> notification socket · SSH session #2</span>
+            <span class="chip"><b>fd</b> client epoll helper (non-blocking waits)</span>
+          </div>
+          <p style="margin:14px 0 12px">Per reactor:</p>
+          <div class="chips">
+            <span class="chip"><b>fd</b> epoll instance watching all registered notif sockets</span>
+          </div>
+        </div>
+        <div class="card reveal">
+          <h3>Locks &amp; synchronization</h3>
+          <div class="chips" style="margin-top:10px">
+            <span class="chip"><b>session_mutex_</b> — serializes RPCs per channel</span>
+            <span class="chip"><b>notif_mutex_</b> — guards notif session / channel / socket / flags</span>
+            <span class="chip"><b>_notif_queue_mtx + cv</b> — guards the notification deque</span>
+            <span class="chip"><b>per-worker mtx + cv</b> — task queues</span>
+            <span class="chip"><b>weak_ptr</b> — reactor → client lifetime safety</span>
+          </div>
+          <p style="margin-top:14px">Want true parallelism against one device? Use separate
+          <code>NetconfClient</code> instances — the per-channel lock is a feature, not a
+          limitation: it protects NETCONF's request/reply framing.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= API ================= -->
+    <section id="api">
+      <div class="reveal">
+        <div class="section-kicker">06 · API surface</div>
+        <h2>One class, two tempos</h2>
+        <p class="lede">
+          Every operation exists as <code>*_sync</code> (blocking SSH session, blocking caller)
+          and <code>*_async</code> (non-blocking session, awaitable). A client connects in one
+          mode and stays there.
+        </p>
+      </div>
+      <div class="api-cols">
+        <div class="api-col reveal">
+          <h3>Synchronous <small>· blocks the caller</small></h3>
+          <div class="method-list">
+            <span class="method">connect_sync() / disconnect_sync()</span>
+            <span class="method">get_sync(filter)</span>
+            <span class="method">get_config_sync(source, filter)</span>
+            <span class="method">edit_config_sync(target, config, do_validate)</span>
+            <span class="method">copy_config_sync(target, source) · delete_config_sync(target)</span>
+            <span class="method">lock_sync(target) · unlock_sync(target) · commit_sync()</span>
+            <span class="method">locked_edit_config_sync(…) · validate_sync(source)</span>
+            <span class="method">send_rpc_sync(rpc) · subscribe_sync(stream, filter)</span>
+            <span class="method">receive_notification_sync()</span>
+          </div>
+        </div>
+        <div class="api-col reveal">
+          <h3>Asynchronous <small>· returns asyncio Futures</small></h3>
+          <div class="method-list">
+            <span class="method amber">await connect_async() / disconnect_async()</span>
+            <span class="method amber">await get_async(filter)</span>
+            <span class="method amber">await get_config_async(source, filter)</span>
+            <span class="method amber">await edit_config_async(target, config, do_validate)</span>
+            <span class="method amber">await copy_config_async(…) · delete_config_async(…)</span>
+            <span class="method amber">await lock_async(…) · unlock_async(…) · commit_async()</span>
+            <span class="method amber">await locked_edit_config_async(…) · validate_async(…)</span>
+            <span class="method amber">await send_rpc_async(rpc) · subscribe_async(stream, filter)</span>
+            <span class="method">next_notification() <span>← sync poll, do NOT await</span></span>
+          </div>
+        </div>
+        <div class="api-col reveal">
+          <h3>Module-level <small>· tune the engine</small></h3>
+          <div class="method-list">
+            <span class="method mint">pyNetX.set_threadpool_size(n)</span>
+            <span class="method mint">pyNetX.set_notification_reactor_count(m)</span>
+            <span class="method mint">client.is_subscription_active()</span>
+            <span class="method mint">client.delete_subscription()</span>
+          </div>
+          <h3 style="margin-top:22px">Constructor knobs</h3>
+          <div class="method-list">
+            <span class="method">connect_timeout=60 <span>· session setup budget</span></span>
+            <span class="method">read_timeout=60 <span>· reply wait (-1 = forever)</span></span>
+            <span class="method">socket_connect_timeout=5 <span>· TCP dial budget</span></span>
+            <span class="method">notif_queue_size=-1 <span>· -1 = unbounded</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="reveal" style="margin-top:8px">
+        <h2 style="font-size:1.3rem">Exceptions cross the bridge typed</h2>
+        <p class="lede" style="margin-bottom:20px">
+          C++ exceptions are mapped to Python classes with sensible built-in bases — and since
+          v2.0.4 the async path raises exactly the same types as sync.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>C++ exception</th><th>Python exception</th><th>Python base</th><th>Raised when</th></tr></thead>
+            <tbody>
+              <tr><td><code>NetconfConnectionRefused</code></td><td><code>NetconfConnectionRefusedError</code></td><td><code>ConnectionError</code></td><td>TCP/SSH connect is refused or times out</td></tr>
+              <tr><td><code>NetconfAuthError</code></td><td><code>NetconfAuthError</code></td><td><code>PermissionError</code></td><td>SSH authentication fails</td></tr>
+              <tr><td><code>NetconfChannelError</code></td><td><code>NetconfChannelError</code></td><td><code>OSError</code></td><td>channel open / subsystem / IO failures</td></tr>
+              <tr><td><code>NetconfException</code></td><td><code>NetconfException</code></td><td><code>RuntimeError</code></td><td>everything else, incl. <code>&lt;rpc-error&gt;</code> replies</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TIMELINE ================= -->
+    <section id="timeline">
+      <div class="reveal">
+        <div class="section-kicker mint">07 · Evolution</div>
+        <h2>How the engine got here</h2>
+        <p class="lede">Each release attacked one bottleneck: scalability, then stability, then the bridge itself.</p>
+      </div>
+      <div class="timeline">
+        <div class="tl-item reveal">
+          <span class="ver">v2.0.4</span><span class="when">June 2026 · stable</span>
+          <h3>The bridge grows up</h3>
+          <p>Shared <code>AsyncFutureDispatcher</code> replaces one watcher thread per async call.
+          <code>poll()</code>-on-<code>EAGAIN</code> kills busy-spinning reads. New
+          <code>socket_connect_timeout</code>. Async finally raises the same typed exceptions as sync.</p>
+        </div>
+        <div class="tl-item reveal">
+          <span class="ver">v2.0.3</span><span class="when">May 2026</span>
+          <h3>Notifications hardened</h3>
+          <p>Reactor exceptions can no longer kill the interpreter. FDs register only after the
+          subscription reply. <code>weak_ptr</code> client refs, mutex-guarded notification state,
+          <code>is_subscription_active()</code>.</p>
+        </div>
+        <div class="tl-item reveal">
+          <span class="ver">v2.0.2</span><span class="when">April 2026</span>
+          <h3>Stability under load</h3>
+          <p>Destructor/memory-cleanup crash fixes, defensive exception handling across the API,
+          bounded notification queues via <code>notif_queue_size</code>, wheels for Python 3.11–3.14.</p>
+        </div>
+        <div class="tl-item reveal">
+          <span class="ver">v1.0.9</span><span class="when">July 2025</span>
+          <h3>Cancellation-safe bridge</h3>
+          <p><code>fut_pending()</code> guard skips <code>set_result/set_exception</code> on
+          finished or cancelled Futures — goodbye sporadic <code>InvalidStateError</code>.</p>
+        </div>
+        <div class="tl-item reveal">
+          <span class="ver">v1.0.8</span><span class="when">June 2025</span>
+          <h3>select → epoll</h3>
+          <p>The notification subsystem re-built on Linux epoll: ~85% fewer CPU wake-ups at 500
+          FDs, linear scaling, no thread per notification. Task pool switched to dynamic
+          least-loaded dispatch (+40% mixed-traffic throughput).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CODE ================= -->
+    <section id="code">
+      <div class="reveal">
+        <div class="section-kicker amber">08 · In practice</div>
+        <h2>Sixty seconds to running code</h2>
+        <p class="lede">Tune the engine once at startup, then drive devices concurrently from plain asyncio.</p>
+      </div>
+      <div class="code-grid">
+        <div class="code-card reveal">
+          <div class="code-head"><span class="dots"><i></i><i></i><i></i></span>async_ops.py — concurrent RPCs</div>
+          <pre><code class="lang-python">import asyncio
+import pyNetX
+from pyNetX import NetconfClient, NetconfAuthError
+
+pyNetX.set_threadpool_size(10)   # 10 NETCONF ops in flight, app-wide
+
+async def fetch(host):
+    client = NetconfClient(
+        hostname=host, port=830,
+        username="admin", password="admin",
+        connect_timeout=30, read_timeout=30,
+        socket_connect_timeout=5,
+    )
+    await client.connect_async()
+    try:
+        # same channel = serialized; different clients = parallel
+        config = await client.get_config_async(source="running")
+        return host, config
+    finally:
+        await client.disconnect_async()
+
+async def main():
+    hosts = ["10.0.0.1", "10.0.0.2", "10.0.0.3"]
+    results = await asyncio.gather(
+        *(fetch(h) for h in hosts), return_exceptions=True
+    )
+    for r in results:
+        if isinstance(r, NetconfAuthError):
+            print("auth failed:", r)
+
+asyncio.run(main())</code></pre>
+        </div>
+        <div class="code-card reveal">
+          <div class="code-head"><span class="dots"><i></i><i></i><i></i></span>notifications.py — epoll-backed streams</div>
+          <pre><code class="lang-python">import asyncio
+import pyNetX
+from pyNetX import NetconfClient
+
+# 4 epoll reactor threads, set once before subscribing
+pyNetX.set_notification_reactor_count(4)
+
+async def watch(client: NetconfClient):
+    await client.connect_async()
+    # FD joins the reactor only AFTER this reply arrives
+    await client.subscribe_async(stream="NETCONF")
+
+    loop = asyncio.get_running_loop()
+    while client.is_subscription_active():
+        # sync poll (blocks up to read_timeout) — never await it;
+        # run it in an executor to keep the loop responsive
+        xml = await loop.run_in_executor(
+            None, client.next_notification
+        )
+        if xml:
+            handle(xml)
+
+def handle(xml: str):
+    print("notification:", xml[:120], "...")</code></pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="foot-inner">
+      <div>
+        <b style="color:#fff;font-family:var(--display)">py<span style="color:var(--cyan)">NetX</span></b>
+        · NETCONF for Python, engineered in C++ · by Sambhu Nampoothiri G
+        · © <span id="year"></span>
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/jackofsometrades99/pyNetX" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://pypi.org/project/pyNetX/" target="_blank" rel="noopener">PyPI</a>
+        <a href="https://pynetx.readthedocs.io/en/latest/" target="_blank" rel="noopener">Docs</a>
+        <a href="https://medium.com/@get4sambhugn/i-created-a-new-python-library-for-netconf-f9f27475433c" target="_blank" rel="noopener">Medium article</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
