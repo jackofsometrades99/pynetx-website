@@ -2,12 +2,14 @@ import { initHero } from './hero.js';
 import { initStack } from './stack.js';
 import { initAsync } from './async.js';
 import { initNotify } from './notify.js';
+import { initLatest } from './latest.js';
 
 /* --- mount 3D scenes ------------------------------------------------- */
 initHero(document.getElementById('hero-canvas'));
 initStack(document.getElementById('stack-canvas'));
 initAsync(document.getElementById('async-canvas'));
 initNotify(document.getElementById('notify-canvas'));
+initLatest(document.getElementById('latest-canvas'));
 
 /* --- scroll reveal ---------------------------------------------------- */
 const revealObserver = new IntersectionObserver((entries) => {
