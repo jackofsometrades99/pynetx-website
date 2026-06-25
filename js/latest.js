@@ -1,4 +1,4 @@
-// v2.0.5 observability + notification safety scene:
+// v2.0.6 labeled observability + notification safety scene:
 //   bad / busy devices -> incomplete notification guards and bounded queues ->
 //   process-wide NotificationEventBus -> async health monitor, plus
 //   next_notification_async() completing through the shared worker/async bridge.
@@ -176,7 +176,7 @@ export function initLatest(canvas) {
     const bus = station({
       color: C.event,
       label: 'NotificationEventBus',
-      sub: 'process-wide health stream',
+      sub: 'timestamp + label health stream',
       shape: 'diamond',
       scale: 1.15,
     });
@@ -186,7 +186,7 @@ export function initLatest(canvas) {
     const monitor = station({
       color: C.async,
       label: 'async health monitor',
-      sub: 'await next_notification_event_async()',
+      sub: 'await event.as_dict() with label + timestamp',
       shape: 'ring',
       scale: 1.08,
     });

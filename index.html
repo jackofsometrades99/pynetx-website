@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>pyNetX v2.0.5 — Async NETCONF architecture, visually</title>
-  <meta name="description" content="Interactive 3D architectural documentation for pyNetX v2.0.5: an async-focused NETCONF client for Python with notification health events, awaitable queue reads, incomplete-notification guards, C++, libssh2 and Linux epoll." />
+  <title>pyNetX v2.0.6 — Async NETCONF architecture, visually</title>
+  <meta name="description" content="Interactive 3D architectural documentation for pyNetX v2.0.6: an async-focused NETCONF client for Python with labeled, timestamped health events, awaitable notification queues, expanded wheel tests, optional Netopeer2 validation, C++, libssh2 and Linux epoll." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2359e3ff' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2359e3ff'/%3E%3Ccircle cx='27' cy='9' r='3' fill='%23ffb454'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,10 +23,11 @@
       <a href="#architecture">Architecture</a>
       <a href="#rpc">RPC Pipeline</a>
       <a href="#notifications">Notifications</a>
-      <a href="#latest">v2.0.5</a>
+      <a href="#latest">v2.0.6</a>
       <a href="#threads">Threads &amp; FDs</a>
       <a href="#api">API</a>
       <a href="#timeline">Versions</a>
+      <a href="#testing">Testing</a>
       <a href="#code">Code</a>
     </div>
     <a class="gh" href="https://github.com/jackofsometrades99/pyNetX" target="_blank" rel="noopener">GitHub ↗</a>
@@ -36,18 +37,20 @@
   <header class="hero" id="top">
     <canvas id="hero-canvas"></canvas>
     <div class="hero-overlay">
-      <div class="hero-kicker">NETCONF · ASYNCIO · C++ · EPOLL · EVENTS</div>
+      <div class="hero-kicker">NETCONF · ASYNCIO · C++ · EPOLL · EVENTS · TESTED</div>
       <h1>pyNetX</h1>
       <p class="tagline">
         An <strong>async-focused</strong> NETCONF client for Python.
         Non-blocking SSH sessions in C++, a shared worker thread pool, an
-        epoll-driven notification reactor, and a new v2.0.5 health-event stream —
-        bridged natively into <strong>asyncio</strong> with pybind11.
+        epoll-driven notification reactor, and a v2.0.6 health-event stream with
+        <strong>device labels</strong> and <strong>UTC timestamps</strong> — bridged natively
+        into <strong>asyncio</strong> with pybind11.
       </p>
       <div class="hero-badges">
-        <span class="badge">stable <b>v2.0.5</b></span>
+        <span class="badge">stable <b>v2.0.6</b></span>
         <span class="badge">Python <b>3.11 – 3.14</b></span>
         <span class="badge"><b>pip install pyNetX</b></span>
+        <span class="badge">tested with <b>Netopeer2</b></span>
       </div>
       <div class="hero-stats">
         <div class="stat"><div class="num"><em>~85%</em></div><div class="lbl">fewer CPU wake-ups @ 500 FDs</div></div>
@@ -80,7 +83,7 @@
           <p>The async APIs are now the primary path: <code>get_config_async()</code>,
           <code>subscribe_async()</code> and friends return awaitable <code>asyncio.Future</code>
           objects completed off-thread. Legacy sync-flow methods remain for compatibility in
-          v2.0.5, but are deprecated for a future major release.</p>
+          v2.0.6, but are deprecated for a future major release.</p>
         </div>
         <div class="card reveal">
           <span class="icon">🧵</span>
@@ -244,7 +247,7 @@
           <h3>Bounded or unbounded queues</h3>
           <p><code>notif_queue_size=-1</code> buffers without limit. A non-negative size bounds
           the deque: when full, <b>new</b> notifications are dropped rather than stalling the
-          reactor. v2.0.5 exposes <code>notification_queue_size()</code>,
+          reactor. v2.0.6 exposes <code>notification_queue_size()</code>,
           <code>peek_notifications()</code>, and <code>next_notification_async(timeout_ms)</code>.
           The synchronous helper <code>next_notification()</code> now releases the GIL while waiting.</p>
         </div>
@@ -259,21 +262,22 @@
       </div>
     </section>
 
-    <!-- ================= LATEST 2.0.5 ================= -->
+    <!-- ================= LATEST 2.0.6 ================= -->
     <section id="latest">
       <div class="reveal">
-        <div class="section-kicker violet">05 · v2.0.5 observability</div>
-        <h2>Health events, async notification reads, and stuck-reactor protection</h2>
+        <div class="section-kicker violet">05 · v2.0.6 observability</div>
+        <h2>Health events now carry device identity and generation time</h2>
         <p class="lede">
-          v2.0.5 adds a process-wide <code>NotificationEventBus</code>, an awaitable
-          <code>next_notification_async(timeout_ms)</code>, early GIL release in the
-          synchronous notification helper, and guard rails for devices that send partial
-          notification XML without the NETCONF <code>]]&gt;]]&gt;</code> end marker.
+          v2.0.6 keeps the v2.0.5 health-event stream and enriches every
+          <code>NotificationHealthEvent</code> with a user-supplied <code>label</code> and a
+          UTC ISO-8601 <code>timestamp</code>. That makes queue pressure, recovery,
+          incomplete-notification, timeout and drop-summary events immediately usable in logs,
+          dashboards and future event pipelines.
         </p>
       </div>
       <div class="scene-panel reveal latest-panel">
         <canvas id="latest-canvas"></canvas>
-        <span class="corner-tag">v2.0.5 · health plane</span>
+        <span class="corner-tag">v2.0.6 · labeled health plane</span>
         <div class="legend">
           <span><i class="dot-red"></i>partial / malformed XML</span>
           <span><i class="dot-violet"></i>incomplete guard</span>
@@ -284,24 +288,24 @@
       </div>
       <div class="feature-ribbon reveal">
         <div class="feature-prism" style="--accent: var(--magenta)">
-          <span class="feature-tag">event stream</span>
-          <h3>NotificationHealthEvent</h3>
-          <p>Queue-full, drop-summary, queue-recovered and incomplete-notification events are now visible through top-level event-stream APIs.</p>
+          <span class="feature-tag">event identity</span>
+          <h3>Device labels</h3>
+          <p>Pass <code>label="leaf-01"</code> to <code>NetconfClient</code>; health events include that label so logs and dashboards do not depend only on IP addresses.</p>
         </div>
         <div class="feature-prism" style="--accent: var(--mint)">
-          <span class="feature-tag">awaitable queue read</span>
-          <h3>next_notification_async()</h3>
-          <p>Async applications can now await the notification queue directly instead of manually pushing <code>next_notification()</code> through an executor.</p>
+          <span class="feature-tag">event time</span>
+          <h3>UTC timestamps</h3>
+          <p>Every emitted health event includes <code>timestamp</code>, formatted as a UTC ISO-8601 string with milliseconds, such as <code>2026-06-25T05:35:15.123Z</code>.</p>
         </div>
         <div class="feature-prism" style="--accent: var(--violet)">
-          <span class="feature-tag">malformed-device guard</span>
-          <h3>Incomplete notification protection</h3>
-          <p><code>notif_incomplete_max_kb</code> and <code>notif_incomplete_timeout</code> prevent a bad half-notification from trapping the reactor forever.</p>
+          <span class="feature-tag">observability</span>
+          <h3>Structured health schema</h3>
+          <p><code>event.as_dict()</code> now returns <code>valid</code>, <code>type</code>, <code>timestamp</code>, <code>label</code>, device details, counters and drop diagnostics.</p>
         </div>
         <div class="feature-prism" style="--accent: var(--amber)">
-          <span class="feature-tag">queue pressure</span>
-          <h3>Drop threshold control</h3>
-          <p><code>notif_drop_event_threshold=1</code> reports every drop by default while a bounded queue remains full; raise it to summarize noisier systems.</p>
+          <span class="feature-tag">release confidence</span>
+          <h3>Expanded test matrix</h3>
+          <p>v2.0.6 documentation and release flow include wheel-level pytest checks plus optional real Netopeer2/Sysrepo integration tests.</p>
         </div>
       </div>
       <div class="split">
@@ -310,21 +314,21 @@
           <p>Use <code>pyNetX.next_notification_event()</code> or
           <code>await pyNetX.next_notification_event_async()</code> to observe queue pressure,
           dropped notification deltas, recovery events, incomplete reads, partial byte counts,
-          and health-event bus drops. Each event can be converted with <code>event.as_dict()</code>.</p>
+          and health-event bus drops. Each event can be converted with <code>event.as_dict()</code>
+          and now includes <code>timestamp</code> and <code>label</code>.</p>
         </div>
         <div class="card reveal">
-          <h3>Async notification consumer path</h3>
-          <p><code>client.next_notification_async(timeout_ms=10)</code> waits on the internal
-          notification deque using the shared worker pool and resolves back into asyncio. The
-          common helper <code>client.next_notification(timeout_ms=10)</code> remains available and
-          now releases the GIL while it waits.</p>
+          <h3>Device-friendly labels</h3>
+          <p><code>NetconfClient(..., label="blr-leaf-01")</code> attaches a human-readable
+          identifier to health events. The default is the string <code>"None"</code>, and global
+          timeout events also use <code>label="None"</code> because they are not generated by a
+          specific device client.</p>
         </div>
         <div class="card reveal">
-          <h3>Bad devices cannot pin the reactor</h3>
-          <p>If a device starts a notification and never sends the NETCONF EOM marker,
-          pyNetX stops reading once the size or time guard fires, queues the partial payload,
-          emits an <code>incomplete_notification</code> health event, and returns the reactor to
-          other file descriptors.</p>
+          <h3>Timestamped at generation</h3>
+          <p>Events are timestamped when generated using UTC, so operators can correlate queue
+          pressure and notification drops with device logs, Kafka pipelines, application logs and
+          monitoring systems without depending on local timezone settings.</p>
         </div>
       </div>
     </section>
@@ -363,7 +367,7 @@
           <span class="pulse"></span><h3>Notification reactors</h3><span class="count">× M (default 1, lazy)</span>
           <p>Each owns one epoll FD and a 1-second-tick <code>epoll_wait()</code> loop over up to
           64 events per wake. Reads notification XML and pushes it into the owning client's
-          deque, emits health events, and skips stuck partial messages using v2.0.5 guards.
+          deque, emits health events, and skips stuck partial messages using v2.0.5+ guards.
           Scale with <code>set_notification_reactor_count(m)</code>.</p>
         </div>
       </div>
@@ -462,12 +466,13 @@
           <h3 style="margin-top:22px">Constructor knobs</h3>
           <div class="method-list">
             <span class="method">connect_timeout=60 <span>· session setup budget</span></span>
-            <span class="method">read_timeout=60 <span>· reply wait (-1 = forever)</span></span>
+            <span class="method">read_timeout=60 <span>· reply wait budget</span></span>
             <span class="method">socket_connect_timeout=5 <span>· TCP dial budget</span></span>
             <span class="method">notif_queue_size=-1 <span>· -1 = unbounded</span></span>
             <span class="method">notif_incomplete_max_kb=1024 <span>· partial-size guard</span></span>
             <span class="method">notif_incomplete_timeout=5 <span>· partial-time guard</span></span>
             <span class="method">notif_drop_event_threshold=1 <span>· report every drop</span></span>
+            <span class="method">label="None" <span>· event/device identifier</span></span>
           </div>
         </div>
       </div>
@@ -498,11 +503,19 @@
       <div class="reveal">
         <div class="section-kicker mint">08 · Evolution</div>
         <h2>How the engine got here</h2>
-        <p class="lede">Each release attacked one bottleneck: scalability, then stability, then the bridge, and now full notification observability.</p>
+        <p class="lede">Each release attacked one bottleneck: scalability, then stability, then the bridge, and now production-grade observability and test coverage.</p>
       </div>
       <div class="timeline">
         <div class="tl-item reveal latest-release">
-          <span class="ver">v2.0.5</span><span class="when">June 24, 2026 · stable</span>
+          <span class="ver">v2.0.6</span><span class="when">June 25, 2026 · stable</span>
+          <h3>Labeled, timestamped events and expanded release testing</h3>
+          <p><code>NotificationHealthEvent</code> now includes <code>timestamp</code> and
+          <code>label</code>, <code>NetconfClient</code> accepts <code>label="..."</code>, timeout
+          events explicitly report <code>label="None"</code>, and the release flow documents
+          repaired-wheel pytest checks plus optional Netopeer2/Sysrepo validation.</p>
+        </div>
+        <div class="tl-item reveal">
+          <span class="ver">v2.0.5</span><span class="when">June 24, 2026</span>
           <h3>Notification observability and async-first direction</h3>
           <p>Process-wide <code>NotificationHealthEvent</code> stream,
           <code>next_notification_async()</code>, early GIL release in
@@ -546,10 +559,63 @@
       </div>
     </section>
 
+    <!-- ================= TESTING ================= -->
+    <section id="testing">
+      <div class="reveal">
+        <div class="section-kicker cyan">09 · Release testing</div>
+        <h2>Tested as installed wheels, then against a real NETCONF server</h2>
+        <p class="lede">
+          v2.0.6 expands the test story beyond unit checks. The release gate installs each
+          repaired manylinux wheel into a clean virtual environment and runs pytest from outside
+          the source tree, so imports come from the packaged wheel. Optional Netopeer2/Sysrepo
+          tests validate real NETCONF-over-SSH behavior.
+        </p>
+      </div>
+      <div class="split">
+        <div class="card reveal">
+          <h3>Default wheel gate</h3>
+          <p>Inside the manylinux build container, each CPython wheel is built, repaired with
+          <code>auditwheel</code>, installed into a fresh venv, imported from
+          <code>site-packages</code>, and tested with <code>pytest -m "not netopeer"</code>.</p>
+        </div>
+        <div class="card reveal">
+          <h3>Fake NETCONF integration</h3>
+          <p>The normal suite includes a local Paramiko-based NETCONF-over-SSH server for async
+          connect/RPC/subscribe flows, queue-full/recovery events, fragmentation, large payloads,
+          Unicode payloads, two-client behavior and cleanup paths.</p>
+        </div>
+        <div class="card reveal">
+          <h3>Optional Netopeer2 validation</h3>
+          <p>The <code>netopeer</code> marker runs against a containerized or externally supplied
+          Netopeer2/Sysrepo server. These tests are skipped when the target is not reachable and
+          pass once <code>127.0.0.1:830</code> is listening with the configured credentials.</p>
+        </div>
+      </div>
+      <div class="code-card reveal" style="margin-top:18px">
+        <div class="code-head"><span class="dots"><i></i><i></i><i></i></span>release-test.sh — wheel + Netopeer2 validation</div>
+        <pre><code class="lang-bash"># manylinux wheel gate: run from outside the source tree in a fresh venv
+python -m pytest -c /io/test/pytest.ini /io/test -m "not netopeer" -ra --tb=short
+
+# optional real NETCONF target on host
+sudo docker run -d --name pynetx-netopeer2 -p 830:830 sysrepo/sysrepo-netopeer2:latest
+
+cd /tmp/pynetx-netopeer-test311
+PYNETX_RUN_NETOPEER=1 \
+PYNETX_NETOPEER_HOST=127.0.0.1 \
+PYNETX_NETOPEER_PORT=830 \
+PYNETX_NETOPEER_USERNAME=netconf \
+PYNETX_NETOPEER_PASSWORD=netconf \
+python -m pytest \
+  -c /path/to/netconf_pybind/test/pytest.ini \
+  /path/to/netconf_pybind/test \
+  -m netopeer -ra --tb=short</code></pre>
+      </div>
+    </section>
+
     <!-- ================= CODE ================= -->
     <section id="code">
       <div class="reveal">
-        <div class="section-kicker amber">09 · In practice</div>
+        <div class="section-kicker amber">10 · In practice</div>
         <h2>Sixty seconds to running code</h2>
         <p class="lede">Tune the engine once at startup, then drive devices concurrently from plain asyncio.</p>
       </div>
@@ -568,6 +634,7 @@ async def fetch(host):
         username="admin", password="admin",
         connect_timeout=30, read_timeout=30,
         socket_connect_timeout=5,
+        label=f"device-{host}",
     )
     await client.connect_async()
     try:
@@ -589,7 +656,7 @@ async def main():
 asyncio.run(main())</code></pre>
         </div>
         <div class="code-card reveal">
-          <div class="code-head"><span class="dots"><i></i><i></i><i></i></span>notifications.py — v2.0.5 async queues + health events</div>
+          <div class="code-head"><span class="dots"><i></i><i></i><i></i></span>notifications.py — v2.0.6 labeled health events</div>
           <pre><code class="lang-python">import asyncio
 import pyNetX
 from pyNetX import NetconfClient
@@ -601,6 +668,7 @@ async def health_monitor():
     while True:
         event = await pyNetX.next_notification_event_async(timeout_ms=-1)
         if event.valid:
+            # includes timestamp, label, hostname, queue counters and drop deltas
             print("health:", event.as_dict())
 
 async def watch(client: NetconfClient):
@@ -620,6 +688,7 @@ async def main():
         notif_incomplete_max_kb=1024,
         notif_incomplete_timeout=5,
         notif_drop_event_threshold=1,
+        label="blr-leaf-01",
     )
     asyncio.create_task(health_monitor())
     await watch(client)
