@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>pyNetX v2.0.6 — Async NETCONF architecture, visually</title>
-  <meta name="description" content="Interactive 3D architectural documentation for pyNetX v2.0.6: an async-focused NETCONF client for Python with labeled, timestamped health events, awaitable notification queues, expanded wheel tests, optional Netopeer2 validation, C++, libssh2 and Linux epoll." />
+  <title>pyNetX — Async NETCONF architecture, visually</title>
+  <meta name="description" content="Interactive 3D architectural documentation for pyNetX: an async-focused NETCONF client for Python with native C++, libssh2 transport, epoll-driven notification streams, awaitable queues and labeled health events." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2359e3ff' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2359e3ff'/%3E%3Ccircle cx='27' cy='9' r='3' fill='%23ffb454'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,7 +23,7 @@
       <a href="#architecture">Architecture</a>
       <a href="#rpc">RPC Pipeline</a>
       <a href="#notifications">Notifications</a>
-      <a href="#latest">v2.0.6</a>
+      <a href="#latest">v2.0.7</a>
       <a href="#threads">Threads &amp; FDs</a>
       <a href="#api">API</a>
       <a href="#timeline">Versions</a>
@@ -41,22 +41,22 @@
       <h1>pyNetX</h1>
       <p class="tagline">
         An <strong>async-focused</strong> NETCONF client for Python.
-        Non-blocking SSH sessions in C++, a shared worker thread pool, an
-        epoll-driven notification reactor, and a v2.0.6 health-event stream with
-        <strong>device labels</strong> and <strong>UTC timestamps</strong> — bridged natively
-        into <strong>asyncio</strong> with pybind11.
+        pyNetX pairs a native C++/libssh2 transport with Pythonic awaitables,
+        a shared worker pool, an epoll notification reactor, bounded notification queues,
+        and a labeled health-event stream — so RPC replies, device notifications and
+        operational diagnostics move through one observable runtime.
       </p>
       <div class="hero-badges">
-        <span class="badge">stable <b>v2.0.6</b></span>
-        <span class="badge">Python <b>3.11 – 3.14</b></span>
-        <span class="badge"><b>pip install pyNetX</b></span>
-        <span class="badge">tested with <b>Netopeer2</b></span>
+        <span class="badge">NETCONF over <b>SSH</b></span>
+        <span class="badge">Python <b>asyncio</b></span>
+        <span class="badge"><b>C++</b> engine</span>
+        <span class="badge">Managing <b>LIVE</b> devices</span>
       </div>
-      <div class="hero-stats">
-        <div class="stat"><div class="num"><em>~85%</em></div><div class="lbl">fewer CPU wake-ups @ 500 FDs</div></div>
-        <div class="stat"><div class="num"><em>+40%</em></div><div class="lbl">throughput · mixed traffic</div></div>
-        <div class="stat"><div class="num"><em>2</em> SSH</div><div class="lbl">sessions per client (RPC + notif)</div></div>
-        <div class="stat"><div class="num"><em>0</em></div><div class="lbl">watcher threads spawned per async call</div></div>
+      <div class="hero-stats hero-capabilities">
+        <div class="stat"><div class="num"><em>RPC</em></div><div class="lbl">get, edit-config, commit, lock, unlock</div></div>
+        <div class="stat"><div class="num"><em>NOTIF</em></div><div class="lbl">epoll streams with awaitable queues</div></div>
+        <div class="stat"><div class="num"><em>EVENTS</em></div><div class="lbl">labeled health pipeline for operators</div></div>
+        <div class="stat"><div class="num"><em>ASYNC</em></div><div class="lbl">native futures bridged into asyncio</div></div>
       </div>
     </div>
     <div class="scroll-hint">scroll to explore ▾</div>
@@ -83,7 +83,7 @@
           <p>The async APIs are now the primary path: <code>get_config_async()</code>,
           <code>subscribe_async()</code> and friends return awaitable <code>asyncio.Future</code>
           objects completed off-thread. Legacy sync-flow methods remain for compatibility in
-          v2.0.6, but are deprecated for a future major release.</p>
+          v2.0.7, but are deprecated for a future major release.</p>
         </div>
         <div class="card reveal">
           <span class="icon">🧵</span>
@@ -247,9 +247,17 @@
           <h3>Bounded or unbounded queues</h3>
           <p><code>notif_queue_size=-1</code> buffers without limit. A non-negative size bounds
           the deque: when full, <b>new</b> notifications are dropped rather than stalling the
-          reactor. v2.0.6 exposes <code>notification_queue_size()</code>,
+          reactor. v2.0.6+ exposes <code>notification_queue_size()</code>,
           <code>peek_notifications()</code>, and <code>next_notification_async(timeout_ms)</code>.
           The synchronous helper <code>next_notification()</code> now releases the GIL while waiting.</p>
+        </div>
+        <div class="card reveal">
+          <h3>v2.0.7 stream parser</h3>
+          <p>The notification receiver now keeps a per-subscription receive buffer. It can split
+          multiple complete <code>]]&gt;]]&gt;</code> frames from one read, preserve trailing partial
+          bytes for the next callback, recover missing-EOM notifications for inspection, and emit
+          <code>malformed_notification</code> or <code>incomplete_notification</code> health events
+          when a device sends broken stream data.</p>
         </div>
         <div class="card reveal">
           <h3>Failure is survivable</h3>
@@ -262,22 +270,22 @@
       </div>
     </section>
 
-    <!-- ================= LATEST 2.0.6 ================= -->
+    <!-- ================= LATEST 2.0.7 ================= -->
     <section id="latest">
       <div class="reveal">
-        <div class="section-kicker violet">05 · v2.0.6 observability</div>
-        <h2>Health events now carry device identity and generation time</h2>
+        <div class="section-kicker violet">05 · v2.0.7 stream parsing</div>
+        <h2>Notification streams are parsed as streams, not socket reads</h2>
         <p class="lede">
-          v2.0.6 keeps the v2.0.5 health-event stream and enriches every
-          <code>NotificationHealthEvent</code> with a user-supplied <code>label</code> and a
-          UTC ISO-8601 <code>timestamp</code>. That makes queue pressure, recovery,
-          incomplete-notification, timeout and drop-summary events immediately usable in logs,
-          dashboards and future event pipelines.
+          v2.0.7 adds a persistent per-subscription notification receive buffer in front of
+          the existing queue and health-event pipeline. Coalesced notifications, trailing
+          fragments, abandoned partials, empty EOM frames, orphan bytes and malformed XML are
+          now classified before data reaches Python, while the v2.0.6 <code>label</code> and
+          UTC <code>timestamp</code> event fields remain intact for dashboards and event pipelines.
         </p>
       </div>
       <div class="scene-panel reveal latest-panel">
         <canvas id="latest-canvas"></canvas>
-        <span class="corner-tag">v2.0.6 · labeled health plane</span>
+        <span class="corner-tag">v2.0.7 · stream parser + health plane</span>
         <div class="legend">
           <span><i class="dot-red"></i>partial / malformed XML</span>
           <span><i class="dot-violet"></i>incomplete guard</span>
@@ -288,24 +296,24 @@
       </div>
       <div class="feature-ribbon reveal">
         <div class="feature-prism" style="--accent: var(--magenta)">
-          <span class="feature-tag">event identity</span>
-          <h3>Device labels</h3>
-          <p>Pass <code>label="leaf-01"</code> to <code>NetconfClient</code>; health events include that label so logs and dashboards do not depend only on IP addresses.</p>
+          <span class="feature-tag">stream buffer</span>
+          <h3>Persistent receive state</h3>
+          <p>Each subscription keeps notification bytes that were not complete yet, so a reactor callback no longer has to pretend one SSH read equals one notification.</p>
         </div>
         <div class="feature-prism" style="--accent: var(--mint)">
-          <span class="feature-tag">event time</span>
-          <h3>UTC timestamps</h3>
-          <p>Every emitted health event includes <code>timestamp</code>, formatted as a UTC ISO-8601 string with milliseconds, such as <code>2026-06-25T05:35:15.123Z</code>.</p>
+          <span class="feature-tag">coalesced reads</span>
+          <h3>FIFO split for many frames</h3>
+          <p>Multiple <code>]]&gt;]]&gt;</code>-delimited notifications arriving in one read are split and queued as separate entries, preserving delivery order.</p>
         </div>
         <div class="feature-prism" style="--accent: var(--violet)">
-          <span class="feature-tag">observability</span>
-          <h3>Structured health schema</h3>
-          <p><code>event.as_dict()</code> now returns <code>valid</code>, <code>type</code>, <code>timestamp</code>, <code>label</code>, device details, counters and drop diagnostics.</p>
+          <span class="feature-tag">fragmentation</span>
+          <h3>Trailing partials survive</h3>
+          <p>A complete notification followed by the start of the next one is handled correctly: the complete frame is queued and the partial tail stays buffered.</p>
         </div>
         <div class="feature-prism" style="--accent: var(--amber)">
-          <span class="feature-tag">release confidence</span>
-          <h3>Expanded test matrix</h3>
-          <p>v2.0.6 documentation and release flow include wheel-level pytest checks plus optional real Netopeer2/Sysrepo integration tests.</p>
+          <span class="feature-tag">diagnostics</span>
+          <h3>Malformed stream events</h3>
+          <p>Invalid frames, empty EOM frames, orphan bytes and recovered missing-EOM notifications emit <code>malformed_notification</code> events for inspection.</p>
         </div>
       </div>
       <div class="split">
@@ -329,6 +337,12 @@
           <p>Events are timestamped when generated using UTC, so operators can correlate queue
           pressure and notification drops with device logs, Kafka pipelines, application logs and
           monitoring systems without depending on local timezone settings.</p>
+        </div>
+        <div class="card reveal">
+          <h3>Same event pipeline, richer parser signals</h3>
+          <p>The existing process-wide health bus remains the operator-facing plane. v2.0.7 simply
+          feeds it better parser diagnostics: <code>malformed_notification</code> for invalid stream
+          data and <code>incomplete_notification</code> when partial bytes are abandoned or time out.</p>
         </div>
       </div>
     </section>
@@ -366,8 +380,9 @@
         <div class="thread-card reveal" style="--accent: var(--amber)">
           <span class="pulse"></span><h3>Notification reactors</h3><span class="count">× M (default 1, lazy)</span>
           <p>Each owns one epoll FD and a 1-second-tick <code>epoll_wait()</code> loop over up to
-          64 events per wake. Reads notification XML and pushes it into the owning client's
-          deque, emits health events, and skips stuck partial messages using v2.0.5+ guards.
+          64 events per wake. Reads notification byte streams through the v2.0.7 persistent parser, pushes
+          complete or inspectable payloads into the owning client's deque, emits health events,
+          and skips stuck partial messages using v2.0.5+ guards.
           Scale with <code>set_notification_reactor_count(m)</code>.</p>
         </div>
       </div>
@@ -410,7 +425,7 @@
         <p class="lede">
           pyNetX is now async-focused. Use <code>*_async</code> for connection handling, RPCs,
           configuration operations and subscriptions. Legacy <code>*_sync</code> flow methods remain
-          in v2.0.5 for compatibility, but emit <code>DeprecationWarning</code> and will be removed
+          in v2.0.7 for compatibility, but emit <code>DeprecationWarning</code> and will be removed
           in a future major release. Common helpers such as <code>next_notification()</code>,
           queue inspection and event-stream APIs are not deprecated.
         </p>
@@ -503,11 +518,19 @@
       <div class="reveal">
         <div class="section-kicker mint">08 · Evolution</div>
         <h2>How the engine got here</h2>
-        <p class="lede">Each release attacked one bottleneck: scalability, then stability, then the bridge, and now production-grade observability and test coverage.</p>
+        <p class="lede">Each release attacked one bottleneck: scalability, then stability, then the bridge, then production-grade observability, test coverage and finally byte-stream-safe notification parsing.</p>
       </div>
       <div class="timeline">
         <div class="tl-item reveal latest-release">
-          <span class="ver">v2.0.6</span><span class="when">June 25, 2026 · stable</span>
+          <span class="ver">v2.0.7</span><span class="when">July 1, 2026 · latest</span>
+          <h3>Hardened notification stream parser</h3>
+          <p>Persistent per-subscription receive buffers now split coalesced EOM-delimited
+          notifications, preserve trailing partial bytes, recover missing-EOM payloads for
+          inspection, report abandoned partials, and emit <code>malformed_notification</code>
+          diagnostics for broken stream data.</p>
+        </div>
+        <div class="tl-item reveal">
+          <span class="ver">v2.0.6</span><span class="when">June 25, 2026</span>
           <h3>Labeled, timestamped events and expanded release testing</h3>
           <p><code>NotificationHealthEvent</code> now includes <code>timestamp</code> and
           <code>label</code>, <code>NetconfClient</code> accepts <code>label="..."</code>, timeout
@@ -565,7 +588,7 @@
         <div class="section-kicker cyan">09 · Release testing</div>
         <h2>Tested as installed wheels, then against a real NETCONF server</h2>
         <p class="lede">
-          v2.0.6 expands the test story beyond unit checks. The release gate installs each
+          v2.0.7 keeps the installed-wheel and Netopeer2 release gates, and adds deep notification stream parsing coverage beyond unit checks. The release gate installs each
           repaired manylinux wheel into a clean virtual environment and runs pytest from outside
           the source tree, so imports come from the packaged wheel. Optional Netopeer2/Sysrepo
           tests validate real NETCONF-over-SSH behavior.
@@ -581,8 +604,7 @@
         <div class="card reveal">
           <h3>Fake NETCONF integration</h3>
           <p>The normal suite includes a local Paramiko-based NETCONF-over-SSH server for async
-          connect/RPC/subscribe flows, queue-full/recovery events, fragmentation, large payloads,
-          Unicode payloads, two-client behavior and cleanup paths.</p>
+          connect/RPC/subscribe flows, queue-full/recovery events, fragmentation, coalesced raw chunks, malformed frames, orphan prefixes, large payloads, Unicode payloads, two-client behavior and cleanup paths.</p>
         </div>
         <div class="card reveal">
           <h3>Optional Netopeer2 validation</h3>
@@ -656,7 +678,7 @@ async def main():
 asyncio.run(main())</code></pre>
         </div>
         <div class="code-card reveal">
-          <div class="code-head"><span class="dots"><i></i><i></i><i></i></span>notifications.py — v2.0.6 labeled health events</div>
+          <div class="code-head"><span class="dots"><i></i><i></i><i></i></span>notifications.py — v2.0.7 parser + labeled health events</div>
           <pre><code class="lang-python">import asyncio
 import pyNetX
 from pyNetX import NetconfClient
@@ -668,7 +690,7 @@ async def health_monitor():
     while True:
         event = await pyNetX.next_notification_event_async(timeout_ms=-1)
         if event.valid:
-            # includes timestamp, label, hostname, queue counters and drop deltas
+            # includes timestamp, label, hostname, queue counters, malformed/incomplete diagnostics and drop deltas
             print("health:", event.as_dict())
 
 async def watch(client: NetconfClient):

@@ -1,6 +1,6 @@
-// v2.0.6 labeled observability + notification safety scene:
-//   bad / busy devices -> incomplete notification guards and bounded queues ->
-//   process-wide NotificationEventBus -> async health monitor, plus
+// v2.0.7 stream-parser + labeled observability scene:
+//   coalesced / fragmented / malformed device bytes -> persistent parser buffer ->
+//   bounded queue + process-wide NotificationEventBus -> async health monitor, plus
 //   next_notification_async() completing through the shared worker/async bridge.
 import * as THREE from 'three';
 import {
@@ -18,7 +18,7 @@ const C = {
 };
 
 const DEVICE_POS = new THREE.Vector3(6.9, 1.3, 0);
-const GUARD_POS = new THREE.Vector3(3.6, 1.15, 0);
+const PARSER_POS = new THREE.Vector3(3.6, 1.15, 0);
 const QUEUE_POS = new THREE.Vector3(0.9, 1.05, -1.65);
 const BUS_POS = new THREE.Vector3(-1.7, 0.3, 0.1);
 const MONITOR_POS = new THREE.Vector3(-6.6, 1.3, 0);
@@ -128,7 +128,7 @@ export function initLatest(canvas) {
     const device = deviceNode(C.bad, 1.25);
     device.position.copy(DEVICE_POS);
     world.add(device);
-    const deviceLabel = makeLabel('bad / busy NETCONF device', {
+    const deviceLabel = makeLabel('coalesced / malformed NETCONF stream', {
       worldHeight: 0.48,
       border: 'rgba(255,77,109,0.45)',
       color: '#ffd0d8',
@@ -138,12 +138,12 @@ export function initLatest(canvas) {
 
     const guard = station({
       color: C.guard,
-      label: 'incomplete notification guard',
-      sub: 'notif_incomplete_max_kb + timeout',
+      label: 'v2.0.7 stream parser',
+      sub: 'rx buffer · EOM split · partial guard',
       shape: 'shield',
       scale: 1.05,
     });
-    guard.position.copy(GUARD_POS);
+    guard.position.copy(PARSER_POS);
     world.add(guard);
 
     const queue = new THREE.Group();
@@ -176,7 +176,7 @@ export function initLatest(canvas) {
     const bus = station({
       color: C.event,
       label: 'NotificationEventBus',
-      sub: 'timestamp + label health stream',
+      sub: 'malformed + incomplete events',
       shape: 'diamond',
       scale: 1.15,
     });
@@ -186,7 +186,7 @@ export function initLatest(canvas) {
     const monitor = station({
       color: C.async,
       label: 'async health monitor',
-      sub: 'await event.as_dict() with label + timestamp',
+      sub: 'event.as_dict() with parser diagnostics',
       shape: 'ring',
       scale: 1.08,
     });
@@ -213,7 +213,7 @@ export function initLatest(canvas) {
     pyQueue.position.copy(PY_QUEUE_POS);
     world.add(pyQueue);
 
-    const thresholdLabel = makeLabel('notif_drop_event_threshold = 1 · report every drop by default', {
+    const thresholdLabel = makeLabel('malformed_notification + incomplete_notification feed the same event bus', {
       worldHeight: 0.45,
       fontSize: 31,
       bg: 'rgba(26,7,13,0.8)',
@@ -223,7 +223,7 @@ export function initLatest(canvas) {
     thresholdLabel.position.set(0.2, 3.35, -0.4);
     world.add(thresholdLabel);
 
-    const partialLabel = makeLabel('partial XML without ]]>]]> → guard fires → reactor keeps moving', {
+    const partialLabel = makeLabel('coalesced or fragmented XML → persistent buffer → FIFO queue', {
       worldHeight: 0.44,
       fontSize: 30,
       bg: 'rgba(12,8,26,0.78)',
@@ -257,18 +257,18 @@ export function initLatest(canvas) {
         consumeTimer -= dt;
         monitorTimer -= dt;
 
-        // A malformed device sends half a notification. The guard returns the
-        // partial payload and emits health instead of letting the reactor stick.
+        // A device can coalesce, fragment or corrupt notification bytes. The parser
+        // splits complete frames, buffers tails, and emits health when data is broken.
         if (partialTimer <= 0) {
           partialTimer = 3.4 + Math.random() * 1.8;
           flash(device, 2.2);
-          pulses.spawn(q(DEVICE_POS, GUARD_POS, new THREE.Vector3(0, 1.15, 0)), {
+          pulses.spawn(q(DEVICE_POS, PARSER_POS, new THREE.Vector3(0, 1.15, 0)), {
             duration: 0.8,
             color: C.bad,
             glow: 2.6,
             onArrive: () => {
               flash(guard, 2.0);
-              pulses.spawn(q(GUARD_POS, QUEUE_POS.clone().add(new THREE.Vector3(0, 0.9, 0)), new THREE.Vector3(0, 1.0, 0)), {
+              pulses.spawn(q(PARSER_POS, QUEUE_POS.clone().add(new THREE.Vector3(0, 0.9, 0)), new THREE.Vector3(0, 1.0, 0)), {
                 duration: 0.7,
                 color: C.guard,
                 onArrive: () => {
@@ -276,7 +276,7 @@ export function initLatest(canvas) {
                   flash(queue, 1.4);
                 },
               });
-              pulses.spawn(q(GUARD_POS, BUS_POS, new THREE.Vector3(0, 1.45, 0)), {
+              pulses.spawn(q(PARSER_POS, BUS_POS, new THREE.Vector3(0, 1.45, 0)), {
                 duration: 0.75,
                 color: C.bad,
                 glow: 2.3,

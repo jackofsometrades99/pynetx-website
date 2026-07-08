@@ -6,28 +6,25 @@ library works internally: the C++ engine, the asyncio bridge, the shared
 ThreadPool, the epoll notification reactors, per-client queues, sockets/FDs,
 notification health events and the data flowing between all of them.
 
-This version of the site has been updated for **pyNetX v2.0.6**.
+This version of the site has been updated for **pyNetX v2.0.7**.
 
-## v2.0.6 content added
+## v2.0.7 content added
 
-- Stable badge and release timeline updated to `v2.0.6`.
-- Hero copy updated for labeled and timestamped health events.
-- Latest-feature section updated to explain:
-  - `NetconfClient(..., label="...")`
-  - `NotificationHealthEvent.timestamp`
-  - `NotificationHealthEvent.label`
-  - timeout event behavior: `label="None"`
-  - `event.as_dict()` returning structured event fields for logs and dashboards
-- Constructor/API panel now includes `label="None"`.
-- Code examples now pass `label` and show that health events include `timestamp`,
-  `label`, hostname, queue counters and drop deltas.
-- New **Release testing** section covering:
-  - repaired manylinux wheel testing
-  - running pytest outside the source tree to verify the installed wheel
-  - fake NETCONF-over-SSH integration tests
-  - optional real Netopeer2/Sysrepo integration tests
-- Release timeline now keeps v2.0.5 as the previous observability release and
-  places v2.0.6 as the current stable release.
+- Stable badge, nav label, hero copy and release timeline updated to `v2.0.7`.
+- Latest-feature section now explains the hardened notification stream parser:
+  - persistent per-subscription receive buffer
+  - splitting multiple `]]>]]>`-delimited notifications from one SSH read
+  - preserving trailing partial bytes across reactor callbacks
+  - recovering missing-EOM notifications for inspection
+  - reporting abandoned partials as `incomplete_notification`
+  - reporting empty EOM frames, orphan prefixes and malformed frames as
+    `malformed_notification`
+- Notification architecture section now includes a dedicated v2.0.7 stream-parser card.
+- The existing event-pipeline display is retained: queue → `NotificationEventBus` →
+  async health monitor remains visible in the latest 3D scene and supporting copy.
+- Testing copy now calls out deep stream-parser coverage using raw notification chunks,
+  coalesced reads, malformed frames and orphan prefixes.
+- Code example heading and health-event comment now mention v2.0.7 parser diagnostics.
 
 ## Existing architecture content retained
 
@@ -41,6 +38,7 @@ The site still documents and visualizes:
 - Linux epoll notification reactors
 - per-client notification queues
 - queue-full, drop-summary, queue-recovered and incomplete-notification health events
+- labeled and timestamped `NotificationHealthEvent` objects from v2.0.6
 - awaitable `next_notification_async()`
 - GIL-free `next_notification()` wait helper
 - sync-flow deprecation notice
@@ -63,13 +61,13 @@ network access.
 
 ```text
 index.html        all content sections
-css/style.css     dark glass theme plus v2.0.6 feature-prism styling
+css/style.css     dark glass theme plus v2.0.7 feature-prism styling
 js/utils.js       shared three.js helpers: labels, glow, particles, queues, scene host
 js/hero.js        hero: pyNetX core + devices + RPC/notification traffic
 js/stack.js       exploded architecture layer cake
 js/async.js       animated "life of an await" pipeline, synced with the step cards
 js/notify.js      epoll reactor / notification queue simulation
-js/latest.js      v2.0.6 labeled health-event, async notification and guard architecture scene
+js/latest.js      v2.0.7 stream-parser, health-event and async notification scene
 js/main.js        scene mounting, scroll reveal, nav, step sync, syntax highlighting
 ```
 
